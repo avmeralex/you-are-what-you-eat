@@ -1,8 +1,8 @@
 <!--
  * Имя файла: index.html
- * Версия: 2.0.0
- * Время создания/обновления: 19.07.2026 21:15 (Europe/Berlin)
- * Описание: Полная замена движка сканера. Переход на промышленный стандарт ZXing для 100% распознавания магазинных штрих-кодов на iOS.
+ * Версия: 3.0.0
+ * Время создания/обновления: 19.07.2026 22:15 (Europe/Berlin)
+ * Описание: Добавлена интеграция с Gemini. Кнопка "Сфоткать этикетку" для неизвестных продуктов.
 -->
 <!DOCTYPE html>
 <html lang="ru">
@@ -11,7 +11,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, playsinline">
     <title>Ты то, что ты ешь</title>
     <script src="config.js"></script>
-    <!-- Подключаем мощный движок ZXing -->
     <script type="text/javascript" src="https://unpkg.com/@zxing/library@latest"></script>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
@@ -23,6 +22,10 @@
         .btn-add { background-color: #34c759; display: none; }
         .btn-cancel { background-color: #ff3b30; margin-top: 10px; }
         
+        /* НОВАЯ КНОПКА ДЛЯ ИИ */
+        .btn-ai { background-color: #8a2be2; display: none; margin-top: 15px; }
+        #aiInput { display: none; }
+
         #scanner-container { display: none; width: 100%; border-radius: 8px; overflow: hidden; margin-top: 15px; background: #000; }
         video { width: 100%; height: auto; display: block; }
         
@@ -53,11 +56,18 @@
 
     <div class="card" id="resultCard" style="display: none;">
         <div id="result"></div>
+        
+        <!-- Кнопка добавления в корзину (по умолчанию скрыта) -->
         <button class="btn-add" id="addBtn" onclick="addToCart()">Добавить в корзину</button>
+        
+        <!-- НОВОЕ: Кнопка вызова камеры для фото этикетки -->
+        <button class="btn-ai" id="aiBtn" onclick="document.getElementById('aiInput').click()">🤖 Сфоткать этикетку для ИИ</button>
+        <input type="file" id="aiInput" accept="image/*" capture="environment" onchange="processAILabel(event)">
     </div>
 
     <script>
         let currentProduct = null;
+        let lastScannedBarcode = null;
         let codeReader = new ZXing.BrowserMultiFormatReader();
 
         function startScanner() {
@@ -65,19 +75,13 @@
             document.getElementById('scanner-container').style.display = 'block';
             document.getElementById('resultCard').style.display = 'none';
 
-            // Запускаем заднюю камеру
             codeReader.decodeFromVideoDevice(null, 'video', (result, err) => {
                 if (result) {
-                    // ШТРИХ-КОД НАЙДЕН!
-                    stopScanner(); // Выключаем камеру
-                    
+                    stopScanner(); 
                     document.getElementById('startCameraBtn').innerText = "📷 Сканировать еще раз";
                     document.getElementById('barcodeInput').value = result.text;
-                    
-                    // Автоматически запускаем проверку по базе
                     scanBarcode();
                 }
-                // Ошибки err игнорируем, так как сканер генерирует их каждый кадр, пока не найдет код
             }).catch((err) => {
                 alert("Ошибка доступа к камере: " + err);
                 stopScanner();
@@ -85,7 +89,7 @@
         }
 
         function stopScanner() {
-            codeReader.reset(); // Полностью останавливаем видеопоток
+            codeReader.reset();
             document.getElementById('scanner-container').style.display = 'none';
             document.getElementById('startCameraBtn').style.display = 'block';
         }
@@ -94,9 +98,12 @@
             const barcode = document.getElementById('barcodeInput').value;
             if (!barcode) return alert("Введите штрих-код!");
 
+            lastScannedBarcode = barcode; // Запоминаем штрих-код для ИИ
+
             document.getElementById('loader').style.display = 'block';
             document.getElementById('resultCard').style.display = 'none';
             document.getElementById('addBtn').style.display = 'none';
+            document.getElementById('aiBtn').style.display = 'none'; // Скрываем кнопку ИИ
 
             try {
                 const response = await fetch(CONFIG.GAS_URL, {
@@ -114,15 +121,76 @@
 
                 document.getElementById('resultCard').style.display = 'block';
 
+                // Если продукт зеленый или желтый - можно добавить в корзину
                 if (data.verdict === 'green' || data.verdict === 'yellow') {
                     currentProduct = data.product || { barcode: barcode };
                     document.getElementById('addBtn').style.display = 'block';
+                }
+
+                // НОВОЕ: Если продукт Желтый (неизвестный) - показываем кнопку ИИ
+                if (data.verdict === 'yellow') {
+                    document.getElementById('aiBtn').style.display = 'block';
                 }
 
             } catch (error) {
                 document.getElementById('loader').style.display = 'none';
                 alert("Ошибка связи с сервером: " + error);
             }
+        }
+
+        // НОВАЯ ФУНКЦИЯ: Обработка фото этикетки и отправка в ИИ
+        async function processAILabel(event) {
+            if (event.target.files.length == 0) return;
+            const file = event.target.files[0];
+            
+            document.getElementById('loader').style.display = 'block';
+            document.getElementById('loader').innerText = 'Отправка фото в нейросеть (занимает 5-10 сек)...';
+            document.getElementById('resultCard').style.display = 'none';
+
+            // Конвертируем картинку в Base64 для отправки
+            const reader = new FileReader();
+            reader.onloadend = async function() {
+                const base64data = reader.result;
+                
+                try {
+                    const response = await fetch(CONFIG.GAS_URL, {
+                        method: 'POST',
+                        body: JSON.stringify({ 
+                            action: "processLabel", 
+                            barcode: lastScannedBarcode, 
+                            image: base64data 
+                        })
+                    });
+                    
+                    const data = await response.json();
+                    document.getElementById('loader').style.display = 'none';
+                    document.getElementById('loader').innerText = 'Анализ базы данных...'; // Возвращаем старый текст
+                    
+                    if (data.status === "success") {
+                        // ИИ распознал продукт, выводим новый вердикт
+                        const resultDiv = document.getElementById('result');
+                        resultDiv.style.display = 'block';
+                        resultDiv.className = data.verdict; 
+                        resultDiv.innerHTML = data.message;
+                        
+                        document.getElementById('resultCard').style.display = 'block';
+                        
+                        // Если Таможня пропустила - даем кнопку добавить
+                        if (data.verdict === 'green' || data.verdict === 'yellow') {
+                            currentProduct = data.product;
+                            document.getElementById('addBtn').style.display = 'block';
+                        }
+                    } else {
+                        alert("Ошибка ИИ: " + data.message);
+                    }
+                    
+                } catch (error) {
+                    document.getElementById('loader').style.display = 'none';
+                    alert("Ошибка связи: " + error);
+                }
+            }
+            reader.readAsDataURL(file); // Запускаем чтение файла
+            event.target.value = ""; // Очищаем инпут
         }
 
         async function addToCart() {
@@ -152,4 +220,4 @@
         }
     </script>
 </body>
-</html>
+</html> 
