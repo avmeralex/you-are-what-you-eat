@@ -1,0 +1,108 @@
+<!--
+ * Имя файла: index.html
+ * Версия: 1.0.0
+ * Время создания/обновления: 19.07.2026 18:50 (Europe/Berlin)
+ * Описание: Главный экран PWA (Модуль Сканера).
+-->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ты то, что ты ешь</title>
+    <script src="config.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .card { background: white; border-radius: 12px; padding: 20px; width: 100%; max-width: 400px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; text-align: center; }
+        input { width: 90%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; }
+        button { width: 100%; padding: 15px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; color: white; cursor: pointer; margin-top: 10px; }
+        .btn-scan { background-color: #007aff; }
+        .btn-add { background-color: #34c759; display: none; }
+        #result { margin-top: 15px; font-weight: bold; padding: 15px; border-radius: 8px; display: none; }
+        .red { background-color: #ff3b30; color: white; }
+        .green { background-color: #34c759; color: white; }
+        .yellow { background-color: #ffcc00; color: black; }
+        #loader { display: none; margin-top: 10px; color: #666; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>Пограничный контроль</h2>
+        <p>Введите штрих-код для проверки по базе</p>
+        <input type="number" id="barcodeInput" placeholder="Например: 123456789">
+        <button class="btn-scan" onclick="scanBarcode()">Проверить продукт</button>
+        <div id="loader">Связь с базой данных...</div>
+    </div>
+
+    <div class="card" id="resultCard" style="display: none;">
+        <div id="result"></div>
+        <button class="btn-add" id="addBtn" onclick="addToCart()">Добавить в корзину</button>
+    </div>
+
+    <script>
+        let currentProduct = null;
+
+        async function scanBarcode() {
+            const barcode = document.getElementById('barcodeInput').value;
+            if (!barcode) return alert("Введите штрих-код!");
+
+            document.getElementById('loader').style.display = 'block';
+            document.getElementById('resultCard').style.display = 'none';
+            document.getElementById('addBtn').style.display = 'none';
+
+            try {
+                const response = await fetch(CONFIG.GAS_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: "scan", barcode: barcode })
+                });
+                
+                const data = await response.json();
+                document.getElementById('loader').style.display = 'none';
+                
+                const resultDiv = document.getElementById('result');
+                resultDiv.style.display = 'block';
+                resultDiv.className = data.verdict; 
+                resultDiv.innerHTML = data.message;
+
+                document.getElementById('resultCard').style.display = 'block';
+
+                if (data.verdict === 'green' || data.verdict === 'yellow') {
+                    currentProduct = data.product || { barcode: barcode };
+                    document.getElementById('addBtn').style.display = 'block';
+                }
+
+            } catch (error) {
+                document.getElementById('loader').style.display = 'none';
+                alert("Ошибка связи с сервером: " + error);
+            }
+        }
+
+        async function addToCart() {
+            if (!currentProduct) return;
+            
+            document.getElementById('addBtn').innerText = "Добавление...";
+            
+            try {
+                const response = await fetch(CONFIG.GAS_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: "addToCart", product: currentProduct })
+                });
+                
+                const data = await response.json();
+                if (data.status === "success") {
+                    alert("Товар добавлен в лист Транзит!");
+                    document.getElementById('resultCard').style.display = 'none';
+                    document.getElementById('barcodeInput').value = '';
+                } else {
+                    alert("Ошибка: " + data.message);
+                }
+            } catch (error) {
+                alert("Ошибка связи: " + error);
+            } finally {
+                document.getElementById('addBtn').innerText = "Добавить в корзину";
+            }
+        }
+    </script>
+</body>
+</html>
