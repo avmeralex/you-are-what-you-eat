@@ -1,8 +1,8 @@
 <!--
  * Имя файла: index.html
- * Версия: 1.4.0
- * Время создания/обновления: 19.07.2026 20:15 (Europe/Berlin)
- * Описание: Главный экран PWA. Исправлен критический баг iOS (убрана рамка qrbox для разблокировки сканирования).
+ * Версия: 1.6.0
+ * Время создания/обновления: 19.07.2026 21:00 (Europe/Berlin)
+ * Описание: Кардинальное решение для iPhone. Переход на режим "Фото-сканирование" (Snapshot) для идеального фокуса.
 -->
 <!DOCTYPE html>
 <html lang="ru">
@@ -15,25 +15,31 @@
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
         .card { background: white; border-radius: 12px; padding: 20px; width: 100%; max-width: 400px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; text-align: center; }
-        input { width: 90%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; text-align: center; }
+        input[type="number"] { width: 90%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; text-align: center; }
         button { width: 100%; padding: 15px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; color: white; cursor: pointer; margin-top: 10px; }
         .btn-camera { background-color: #ff9500; }
         .btn-scan { background-color: #007aff; }
         .btn-add { background-color: #34c759; display: none; }
-        #reader { width: 100%; margin-top: 15px; border-radius: 8px; overflow: hidden; display: none; }
         #result { margin-top: 15px; font-weight: bold; padding: 15px; border-radius: 8px; display: none; }
         .red { background-color: #ff3b30; color: white; }
         .green { background-color: #34c759; color: white; }
         .yellow { background-color: #ffcc00; color: black; }
         #loader { display: none; margin-top: 10px; color: #666; font-weight: bold; }
+        /* Скрываем системный инпут для файла */
+        #fileInput { display: none; }
     </style>
 </head>
 <body>
 
     <div class="card">
         <h2>Сканер продуктов</h2>
-        <button class="btn-camera" id="startCameraBtn" onclick="startScanner()">📷 Включить камеру</button>
-        <div id="reader"></div>
+        
+        <!-- Кнопка вызывает нативную камеру айфона для фото -->
+        <button class="btn-camera" onclick="document.getElementById('fileInput').click()">📷 Сфоткать штрих-код</button>
+        <input type="file" id="fileInput" accept="image/*" capture="environment" onchange="scanImage(event)">
+        
+        <!-- Невидимый блок, нужный библиотеке для работы -->
+        <div id="reader" style="display: none;"></div>
         
         <p style="color: #888; font-size: 14px; margin-top: 15px;">или введите вручную:</p>
         <input type="number" id="barcodeInput" placeholder="Штрих-код">
@@ -48,42 +54,34 @@
 
     <script>
         let currentProduct = null;
-        let html5QrCode = null;
+        const html5QrCode = new Html5Qrcode("reader");
 
-        function startScanner() {
-            document.getElementById('reader').style.display = 'block';
-            document.getElementById('startCameraBtn').style.display = 'none';
+        // Функция обработки фотографии
+        async function scanImage(event) {
+            if (event.target.files.length == 0) return;
+            const imageFile = event.target.files[0];
             
-            if (!html5QrCode) {
-                html5QrCode = new Html5Qrcode("reader");
+            document.getElementById('loader').style.display = 'block';
+            document.getElementById('loader').innerText = 'Распознавание фото...';
+            document.getElementById('resultCard').style.display = 'none';
+            document.getElementById('addBtn').style.display = 'none';
+            
+            try {
+                // ИИ библиотеки вытаскивает штрих-код из фотки
+                const decodedText = await html5QrCode.scanFile(imageFile, true);
+                
+                // Подставляем цифры и запускаем проверку
+                document.getElementById('barcodeInput').value = decodedText;
+                document.getElementById('loader').innerText = 'Анализ базы данных...';
+                scanBarcode(); 
+                
+            } catch (err) {
+                document.getElementById('loader').style.display = 'none';
+                alert("Не удалось распознать штрих-код на фото. Сделайте фото четче или введите цифры руками.");
             }
             
-            // Убрали qrbox, чтобы сканировался весь экран. Это решает проблему зависания на iOS.
-            const config = {
-                fps: 10,
-                formatsToSupport: [ Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8 ]
-            };
-
-            html5QrCode.start(
-                { facingMode: "environment" },
-                config,
-                (decodedText, decodedResult) => {
-                    // УСПЕХ: Останавливаем камеру и передаем код
-                    html5QrCode.stop().then(() => {
-                        document.getElementById('reader').style.display = 'none';
-                        document.getElementById('startCameraBtn').style.display = 'block';
-                        document.getElementById('startCameraBtn').innerText = "📷 Сканировать еще раз";
-                        document.getElementById('barcodeInput').value = decodedText;
-                        scanBarcode(); // Автоматически запускаем проверку
-                    });
-                },
-                (errorMessage) => {
-                    // Игнорируем ошибки фокуса
-                }
-            ).catch((err) => {
-                alert("Ошибка запуска камеры: " + err);
-                document.getElementById('startCameraBtn').style.display = 'block';
-            });
+            // Очищаем инпут, чтобы можно было фоткать еще раз
+            event.target.value = "";
         }
 
         async function scanBarcode() {
@@ -91,6 +89,7 @@
             if (!barcode) return alert("Введите штрих-код!");
 
             document.getElementById('loader').style.display = 'block';
+            document.getElementById('loader').innerText = 'Анализ базы данных...';
             document.getElementById('resultCard').style.display = 'none';
             document.getElementById('addBtn').style.display = 'none';
 
