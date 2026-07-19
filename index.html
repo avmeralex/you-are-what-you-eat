@@ -1,8 +1,8 @@
 <!--
  * Имя файла: index.html
- * Версия: 3.0.0
- * Время создания/обновления: 19.07.2026 22:15 (Europe/Berlin)
- * Описание: Добавлена интеграция с Gemini. Кнопка "Сфоткать этикетку" для неизвестных продуктов.
+ * Версия: 4.0.0
+ * Время создания/обновления: 19.07.2026 23:30 (Europe/Berlin)
+ * Описание: Полный редизайн UX/UI. Добавлены спиннеры загрузки, строгая блокировка кнопок во время ожидания ИИ, интуитивный пошаговый интерфейс.
 -->
 <!DOCTYPE html>
 <html lang="ru">
@@ -16,16 +16,16 @@
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
         .card { background: white; border-radius: 12px; padding: 20px; width: 100%; max-width: 400px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; text-align: center; }
         input[type="number"] { width: 90%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; text-align: center; }
-        button { width: 100%; padding: 15px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; color: white; cursor: pointer; margin-top: 10px; }
+        button { width: 100%; padding: 15px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; color: white; cursor: pointer; margin-top: 10px; transition: 0.3s opacity; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        
         .btn-camera { background-color: #ff9500; }
         .btn-scan { background-color: #007aff; }
         .btn-add { background-color: #34c759; display: none; }
         .btn-cancel { background-color: #ff3b30; margin-top: 10px; }
-        
-        /* НОВАЯ КНОПКА ДЛЯ ИИ */
         .btn-ai { background-color: #8a2be2; display: none; margin-top: 15px; }
+        
         #aiInput { display: none; }
-
         #scanner-container { display: none; width: 100%; border-radius: 8px; overflow: hidden; margin-top: 15px; background: #000; }
         video { width: 100%; height: auto; display: block; }
         
@@ -33,12 +33,25 @@
         .red { background-color: #ff3b30; color: white; }
         .green { background-color: #34c759; color: white; }
         .yellow { background-color: #ffcc00; color: black; }
-        #loader { display: none; margin-top: 10px; color: #666; font-weight: bold; }
+        
+        /* КРАСИВЫЙ СПИННЕР ЗАГРУЗКИ */
+        #loader-container { display: none; margin-top: 15px; }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #007aff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px auto;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        #loader-text { color: #555; font-weight: bold; font-size: 14px; }
     </style>
 </head>
 <body>
 
-    <div class="card">
+    <div class="card" id="mainCard">
         <h2>Сканер продуктов</h2>
         
         <button class="btn-camera" id="startCameraBtn" onclick="startScanner()">📷 Включить сканер</button>
@@ -48,19 +61,24 @@
             <button class="btn-cancel" onclick="stopScanner()">Отмена</button>
         </div>
         
-        <p style="color: #888; font-size: 14px; margin-top: 15px;">или введите вручную:</p>
-        <input type="number" id="barcodeInput" placeholder="Штрих-код">
-        <button class="btn-scan" onclick="scanBarcode()">Проверить</button>
-        <div id="loader">Анализ базы данных...</div>
+        <div id="manualInputBlock">
+            <p style="color: #888; font-size: 14px; margin-top: 15px;">или введите вручную:</p>
+            <input type="number" id="barcodeInput" placeholder="Штрих-код">
+            <button class="btn-scan" id="checkBtn" onclick="scanBarcode()">Проверить базу</button>
+        </div>
+
+        <!-- БЛОК ЗАГРУЗКИ СО СПИННЕРОМ -->
+        <div id="loader-container">
+            <div class="spinner"></div>
+            <div id="loader-text">Анализ базы данных...</div>
+        </div>
     </div>
 
     <div class="card" id="resultCard" style="display: none;">
         <div id="result"></div>
         
-        <!-- Кнопка добавления в корзину (по умолчанию скрыта) -->
         <button class="btn-add" id="addBtn" onclick="addToCart()">Добавить в корзину</button>
         
-        <!-- НОВОЕ: Кнопка вызова камеры для фото этикетки -->
         <button class="btn-ai" id="aiBtn" onclick="document.getElementById('aiInput').click()">🤖 Сфоткать этикетку для ИИ</button>
         <input type="file" id="aiInput" accept="image/*" capture="environment" onchange="processAILabel(event)">
     </div>
@@ -70,8 +88,24 @@
         let lastScannedBarcode = null;
         let codeReader = new ZXing.BrowserMultiFormatReader();
 
+        // Управление интерфейсом (показать/скрыть загрузку)
+        function showLoading(text) {
+            document.getElementById('loader-container').style.display = 'block';
+            document.getElementById('loader-text').innerText = text;
+            document.getElementById('checkBtn').disabled = true;
+            document.getElementById('startCameraBtn').disabled = true;
+            document.getElementById('resultCard').style.display = 'none';
+        }
+
+        function hideLoading() {
+            document.getElementById('loader-container').style.display = 'none';
+            document.getElementById('checkBtn').disabled = false;
+            document.getElementById('startCameraBtn').disabled = false;
+        }
+
         function startScanner() {
             document.getElementById('startCameraBtn').style.display = 'none';
+            document.getElementById('manualInputBlock').style.display = 'none';
             document.getElementById('scanner-container').style.display = 'block';
             document.getElementById('resultCard').style.display = 'none';
 
@@ -92,18 +126,18 @@
             codeReader.reset();
             document.getElementById('scanner-container').style.display = 'none';
             document.getElementById('startCameraBtn').style.display = 'block';
+            document.getElementById('manualInputBlock').style.display = 'block';
         }
 
         async function scanBarcode() {
             const barcode = document.getElementById('barcodeInput').value;
             if (!barcode) return alert("Введите штрих-код!");
 
-            lastScannedBarcode = barcode; // Запоминаем штрих-код для ИИ
+            lastScannedBarcode = barcode; 
+            showLoading("Поиск в Каталоге...");
 
-            document.getElementById('loader').style.display = 'block';
-            document.getElementById('resultCard').style.display = 'none';
             document.getElementById('addBtn').style.display = 'none';
-            document.getElementById('aiBtn').style.display = 'none'; // Скрываем кнопку ИИ
+            document.getElementById('aiBtn').style.display = 'none'; 
 
             try {
                 const response = await fetch(CONFIG.GAS_URL, {
@@ -112,7 +146,7 @@
                 });
                 
                 const data = await response.json();
-                document.getElementById('loader').style.display = 'none';
+                hideLoading();
                 
                 const resultDiv = document.getElementById('result');
                 resultDiv.style.display = 'block';
@@ -121,33 +155,30 @@
 
                 document.getElementById('resultCard').style.display = 'block';
 
-                // Если продукт зеленый или желтый - можно добавить в корзину
                 if (data.verdict === 'green' || data.verdict === 'yellow') {
                     currentProduct = data.product || { barcode: barcode };
                     document.getElementById('addBtn').style.display = 'block';
                 }
 
-                // НОВОЕ: Если продукт Желтый (неизвестный) - показываем кнопку ИИ
                 if (data.verdict === 'yellow') {
                     document.getElementById('aiBtn').style.display = 'block';
                 }
 
             } catch (error) {
-                document.getElementById('loader').style.display = 'none';
+                hideLoading();
                 alert("Ошибка связи с сервером: " + error);
             }
         }
 
-        // НОВАЯ ФУНКЦИЯ: Обработка фото этикетки и отправка в ИИ
         async function processAILabel(event) {
             if (event.target.files.length == 0) return;
             const file = event.target.files[0];
             
-            document.getElementById('loader').style.display = 'block';
-            document.getElementById('loader').innerText = 'Отправка фото в нейросеть (занимает 5-10 сек)...';
+            // Включаем спиннер и скрываем ВСЕ кнопки
+            showLoading("ИИ читает этикетку (5-10 сек)...");
             document.getElementById('resultCard').style.display = 'none';
+            document.getElementById('manualInputBlock').style.display = 'none';
 
-            // Конвертируем картинку в Base64 для отправки
             const reader = new FileReader();
             reader.onloadend = async function() {
                 const base64data = reader.result;
@@ -163,40 +194,41 @@
                     });
                     
                     const data = await response.json();
-                    document.getElementById('loader').style.display = 'none';
-                    document.getElementById('loader').innerText = 'Анализ базы данных...'; // Возвращаем старый текст
+                    hideLoading();
+                    document.getElementById('manualInputBlock').style.display = 'block';
                     
                     if (data.status === "success") {
-                        // ИИ распознал продукт, выводим новый вердикт
                         const resultDiv = document.getElementById('result');
                         resultDiv.style.display = 'block';
                         resultDiv.className = data.verdict; 
                         resultDiv.innerHTML = data.message;
                         
                         document.getElementById('resultCard').style.display = 'block';
+                        document.getElementById('aiBtn').style.display = 'none'; // Прячем кнопку ИИ навсегда
                         
-                        // Если Таможня пропустила - даем кнопку добавить
                         if (data.verdict === 'green' || data.verdict === 'yellow') {
                             currentProduct = data.product;
-                            document.getElementById('addBtn').style.display = 'block';
+                            document.getElementById('addBtn').style.display = 'block'; // Показываем кнопку корзины
                         }
                     } else {
                         alert("Ошибка ИИ: " + data.message);
                     }
                     
                 } catch (error) {
-                    document.getElementById('loader').style.display = 'none';
+                    hideLoading();
+                    document.getElementById('manualInputBlock').style.display = 'block';
                     alert("Ошибка связи: " + error);
                 }
             }
-            reader.readAsDataURL(file); // Запускаем чтение файла
-            event.target.value = ""; // Очищаем инпут
+            reader.readAsDataURL(file); 
+            event.target.value = ""; 
         }
 
         async function addToCart() {
             if (!currentProduct) return;
             
             document.getElementById('addBtn').innerText = "Добавление...";
+            document.getElementById('addBtn').disabled = true;
             
             try {
                 const response = await fetch(CONFIG.GAS_URL, {
@@ -216,8 +248,9 @@
                 alert("Ошибка связи: " + error);
             } finally {
                 document.getElementById('addBtn').innerText = "Добавить в корзину";
+                document.getElementById('addBtn').disabled = false;
             }
         }
     </script>
 </body>
-</html> 
+</html>
