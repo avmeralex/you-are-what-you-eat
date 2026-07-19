@@ -1,8 +1,8 @@
 <!--
  * Имя файла: index.html
- * Версия: 1.2.0
- * Время создания/обновления: 19.07.2026 19:40 (Europe/Berlin)
- * Описание: Оптимизация камеры специально для обхода перехвата iOS Safari.
+ * Версия: 1.3.0
+ * Время создания/обновления: 19.07.2026 20:00 (Europe/Berlin)
+ * Описание: Главный экран PWA. Оптимизация камеры для iOS (усилен фокус и форматы).
 -->
 <!DOCTYPE html>
 <html lang="ru">
@@ -58,13 +58,16 @@
                 html5QrCode = new Html5Qrcode("reader");
             }
             
-            // Запускаем камеру с жесткой привязкой к задней камере (environment)
+            // Жесткие настройки для iPhone: 30 кадров и только магазинные штрих-коды
+            const config = {
+                fps: 30,
+                qrbox: { width: 250, height: 150 },
+                formatsToSupport: [ Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8 ]
+            };
+
             html5QrCode.start(
                 { facingMode: "environment" },
-                {
-                    fps: 10,
-                    qrbox: { width: 250, height: 150 }
-                },
+                config,
                 (decodedText, decodedResult) => {
                     // УСПЕХ: Останавливаем камеру и передаем код
                     html5QrCode.stop().then(() => {
