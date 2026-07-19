@@ -1,8 +1,8 @@
 <!--
  * Имя файла: index.html
- * Версия: 1.3.0
- * Время создания/обновления: 19.07.2026 20:00 (Europe/Berlin)
- * Описание: Главный экран PWA. Оптимизация камеры для iOS (усилен фокус и форматы).
+ * Версия: 1.4.0
+ * Время создания/обновления: 19.07.2026 20:15 (Europe/Berlin)
+ * Описание: Главный экран PWA. Исправлен критический баг iOS (убрана рамка qrbox для разблокировки сканирования).
 -->
 <!DOCTYPE html>
 <html lang="ru">
@@ -58,10 +58,9 @@
                 html5QrCode = new Html5Qrcode("reader");
             }
             
-            // Жесткие настройки для iPhone: 30 кадров и только магазинные штрих-коды
+            // Убрали qrbox, чтобы сканировался весь экран. Это решает проблему зависания на iOS.
             const config = {
-                fps: 30,
-                qrbox: { width: 250, height: 150 },
+                fps: 10,
                 formatsToSupport: [ Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8 ]
             };
 
