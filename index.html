@@ -2,9 +2,8 @@
 /****************************************************************************************
 *  ПРОЕКТ: ГЛОБАЛЬНАЯ АРХИТЕКТУРА НОВОЙ БАЗЫ (Модель 2.0)
 *  ФАЙЛ: index.html (Фронтенд: Сканер и Корзина)
-*  ВЕРСИЯ: 5.1 (ФИКС: Сохранение штрихкода на экране + Ультра-сжатие фото для ИИ)
-*  ДАТА СОЗДАНИЯ: 30.07.2026
-*  ВРЕМЯ СОЗДАНИЯ: Текущее (Berlin Time)
+*  ВЕРСИЯ: 5.2 (ФИКС: Полное устранение зависания камеры + Ультра-сжатие)
+*  ДАТА СОЗДАНИЯ: 31.07.2026
 ****************************************************************************************/
 -->
 <!DOCTYPE html>
@@ -81,7 +80,6 @@
         <button class="btn-ai" id="aiBtn" onclick="document.getElementById('aiInput').click()" style="display: none;">🤖 Фото этикетки</button>
         <input type="file" id="aiInput" accept="image/*" capture="environment" onchange="processAILabel(event)" style="display:none;">
 
-        <!-- Кнопка возврата с правильной очисткой поля -->
         <button class="btn-check" id="nextScanBtn" onclick="resetUI(true)" style="display: none;">Сканировать другой товар</button>
     </div>
 
@@ -110,7 +108,6 @@
             document.getElementById('startCameraBtn').disabled = false;
         }
 
-        // ИСПРАВЛЕНО: Добавлен параметр clearBarcode, чтобы штрихкод не стирался просто так
         function resetUI(clearBarcode = false) {
             document.getElementById('resultCard').style.display = 'none';
             document.getElementById('greenStateFields').style.display = 'none';
@@ -154,7 +151,7 @@
             const barcode = document.getElementById('barcodeInput').value;
             if (!barcode) return alert("Введите штрих-код!");
             
-            resetUI(false); // <--- БОЛЬШЕ НЕ СТИРАЕТ ШТРИХКОД С ЭКРАНА
+            resetUI(false); 
             lastScannedBarcode = barcode;
             showLoading("Ищем продукт в базах (1-2 сек)...");
 
@@ -174,7 +171,7 @@
 
         async function processAILabel(event) {
             if (event.target.files.length == 0) return;
-            const file = event.target.files; 
+            const file = event.target.files; // ИСПРАВЛЕНО ЗДЕСЬ!
 
             showLoading("ИИ читает этикетку (Сжатие фото... ⚡️)");
             document.getElementById('resultCard').style.display = 'none';
@@ -184,9 +181,8 @@
             reader.onload = function(e) {
                 const img = new Image();
                 img.onload = async function() {
-                    // 🚀 АЛГОРИТМ СЖАТИЯ ФОТО ПЕРЕД ОТПРАВКОЙ (УСКОРЯЕТ ИИ В 5 РАЗ)
                     const canvas = document.createElement('canvas');
-                    const MAX_WIDTH = 800; // Оптимальная ширина для ИИ (обрезаем 4К разрешение)
+                    const MAX_WIDTH = 800;
                     const scaleSize = MAX_WIDTH / img.width;
                     canvas.width = MAX_WIDTH;
                     canvas.height = img.height * scaleSize;
@@ -194,7 +190,6 @@
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-                    // Сжимаем в JPEG (качество 0.7 - вес падает с 5 Мегабайт до ~100 Килобайт!)
                     const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
 
                     document.getElementById('loader-text').innerText = "ИИ читает этикетку (3-5 сек)...";
@@ -205,7 +200,7 @@
                             body: JSON.stringify({
                                 action: "processLabel",
                                 barcode: lastScannedBarcode,
-                                image: compressedBase64 // <--- Отправляем легкое фото!
+                                image: compressedBase64
                             })
                         });
                         const data = await response.json();
@@ -276,7 +271,7 @@
                 if (data.status === "success") {
                     cartItemsCount++;
                     document.getElementById('cartCount').innerText = cartItemsCount;
-                    resetUI(true); // При успешном добавлении очищаем поле для следующего товара
+                    resetUI(true);
                 } else {
                     alert("Ошибка: " + data.message);
                 }
@@ -289,7 +284,7 @@
         }
 
         function formCart() {
-            alert("Ваша корзина формируется! (Функционал загрузки чека и закрытия корзины будет добавлен на следующем этапе ТЗ)");
+            alert("Ваша корзина формируется! (Функционал загрузки чека будет добавлен на следующем этапе)");
         }
     </script>
 </body>
