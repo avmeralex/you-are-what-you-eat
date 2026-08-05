@@ -7,5 +7,5 @@
 
 const CONFIG = { 
   // Ваша рабочая ссылка на развернутое веб-приложение GAS (берем из ячейки B31)
-  GAS_URL: "https://script.google.com/macros/s/AKfycbz3j25Ea3BekVIsqcG8PAl5xnJtmtsmEeAs7sSWbft-4YoFucDEwWtJ_LBmluQXs7gw2g/exec" 
+  GAS_URL: "https://script.google.com/macros/s/AKfycbwdnOX9gaJH2wwvVydP3ITEKvw_1Gu6JNe7vnzFdLCILZXEk3v1E0sFL7iM2OeQdJvXMg/exec" 
 };
