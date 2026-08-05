@@ -5,5 +5,5 @@
 */
 
 const CONFIG = Object.freeze({
-  GAS_URL: "https://script.google.com/macros/s/AKfycbwdnOX9gaJH2wwvVydP3ITEKvw_1Gu6JNe7vnzFdLCILZXEk3v1E0sFL7iM2OeQdJvXMg/exec"
+  GAS_URL: "https://script.google.com/macros/s/AKfycbz0Am9M7ytAvmF0xIHzAcLS4MJ8Ho71Y2M2TOmqfQE0_1hOpbm1XlaLtMITsgSw_P4TVg/exec"
 });
