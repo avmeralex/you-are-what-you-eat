@@ -2,8 +2,12 @@
 /****************************************************************************************
 *  ПРОЕКТ: ГЛОБАЛЬНАЯ АРХИТЕКТУРА НОВОЙ БАЗЫ (Модель 2.0)
 *  ФАЙЛ: index.html (Фронтенд: Сканер и Корзина)
-*  ВЕРСИЯ: 5.2 (ФИКС: Полное устранение зависания камеры + Ультра-сжатие)
-*  ДАТА СОЗДАНИЯ: 31.07.2026
+*  ВЕРСИЯ: 5.3
+*  ИЗМЕНЕНИЯ:
+*  - Исправлена передача выбранного файла в ИИ.
+*  - Добавлено безопасное сжатие фото перед отправкой в Gemini.
+*  - Штрихкоды с нулём в начале больше не теряются.
+*  - Добавлена проверка ответов сервера и цены перед добавлением в Корзину.
 ****************************************************************************************/
 -->
 <!DOCTYPE html>
@@ -12,54 +16,214 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Бортовой Сканер</title>
+
     <script src="config.js"></script>
     <script type="text/javascript" src="https://unpkg.com/@zxing/library@latest"></script>
+
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; padding-bottom: 80px; display: flex; flex-direction: column; align-items: center; }
-        .card { background: white; border-radius: 12px; padding: 20px; width: 100%; max-width: 400px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; text-align: center; }
-        input[type="number"], input[type="text"] { width: 90%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; text-align: center; box-sizing: border-box; }
-        button { width: 100%; padding: 15px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; color: white; cursor: pointer; margin-top: 10px; transition: 0.3s; }
-        button:disabled { opacity: 0.5; cursor: not-allowed; }
-        
-        .btn-scan { background-color: #007aff; }
-        .btn-check { background-color: #8e8e93; }
-        .btn-confirm { background-color: #34c759; }
-        .btn-ai { background-color: #8a2be2; }
-        .btn-cancel { background-color: #ff3b30; margin-top: 10px; }
-        
-        #scanner-container { display: none; width: 100%; border-radius: 8px; overflow: hidden; margin-top: 15px; background: #000; }
-        video { width: 100%; height: auto; display: block; }
-        
-        #resultBox { margin-top: 15px; font-weight: bold; padding: 15px; border-radius: 8px; display: none; }
-        .red-bg { background-color: #ff3b30; color: white; }
-        .green-bg { background-color: #34c759; color: white; }
-        .yellow-bg { background-color: #ffcc00; color: black; }
-        
-        #loader-container { display: none; margin-top: 15px; }
-        .spinner { border: 4px solid #f3f3f3; border-top: 4px solid #007aff; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 0 auto 10px auto; }
-        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        #loader-text { color: #555; font-weight: bold; font-size: 14px; }
-        
-        .cart-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: #fff; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); padding: 15px 20px; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; z-index: 1000; }
-        .cart-bar span { font-weight: bold; font-size: 16px; color: #333; }
-        .cart-bar button { width: auto; padding: 10px 20px; margin: 0; background-color: #007aff; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 20px;
+            padding-bottom: 80px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            width: 100%;
+            max-width: 400px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        input[type="number"],
+        input[type="text"] {
+            width: 90%;
+            padding: 12px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 16px;
+            text-align: center;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            color: white;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: 0.3s;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-scan {
+            background-color: #007aff;
+        }
+
+        .btn-check {
+            background-color: #8e8e93;
+        }
+
+        .btn-confirm {
+            background-color: #34c759;
+        }
+
+        .btn-ai {
+            background-color: #8a2be2;
+        }
+
+        .btn-cancel {
+            background-color: #ff3b30;
+            margin-top: 10px;
+        }
+
+        #scanner-container {
+            display: none;
+            width: 100%;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-top: 15px;
+            background: #000;
+        }
+
+        video {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        #resultBox {
+            margin-top: 15px;
+            font-weight: bold;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+            white-space: pre-line;
+        }
+
+        .red-bg {
+            background-color: #ff3b30;
+            color: white;
+        }
+
+        .green-bg {
+            background-color: #34c759;
+            color: white;
+        }
+
+        .yellow-bg {
+            background-color: #ffcc00;
+            color: black;
+        }
+
+        #loader-container {
+            display: none;
+            margin-top: 15px;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #007aff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px auto;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        #loader-text {
+            color: #555;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .cart-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: #fff;
+            box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+            padding: 15px 20px;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .cart-bar span {
+            font-weight: bold;
+            font-size: 16px;
+            color: #333;
+        }
+
+        .cart-bar button {
+            width: auto;
+            padding: 10px 20px;
+            margin: 0;
+            background-color: #007aff;
+        }
     </style>
 </head>
+
 <body>
 
     <div class="card" id="mainCard">
         <h2>Сканер продуктов</h2>
-        <button class="btn-scan" id="startCameraBtn" onclick="startScanner()">📷 Сканировать штрихкод</button>
-        
+
+        <button class="btn-scan" id="startCameraBtn" onclick="startScanner()">
+            📷 Сканировать штрихкод
+        </button>
+
         <div id="scanner-container">
             <video id="video"></video>
             <button class="btn-cancel" onclick="stopScanner()">Отмена</button>
         </div>
 
         <div id="manualInputBlock">
-            <p style="color: #888; font-size: 14px; margin-top: 15px;">или введите вручную:</p>
-            <input type="number" id="barcodeInput" placeholder="Штрих-код">
-            <button class="btn-check" id="checkBtn" onclick="scanBarcode()">Проверить базу</button>
+            <p style="color: #888; font-size: 14px; margin-top: 15px;">
+                или введите вручную:
+            </p>
+
+            <input
+                type="text"
+                id="barcodeInput"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                placeholder="Штрих-код"
+            >
+
+            <button class="btn-check" id="checkBtn" onclick="scanBarcode()">
+                Проверить базу
+            </button>
         </div>
 
         <div id="loader-container">
@@ -70,17 +234,42 @@
 
     <div class="card" id="resultCard" style="display: none;">
         <div id="resultBox"></div>
-        
+
         <div id="greenStateFields" style="display: none;">
             <input type="number" id="qtyInput" placeholder="Количество (г / шт)">
             <input type="number" step="0.01" id="priceInput" placeholder="Цена (€)">
-            <button class="btn-confirm" id="confirmBtn" onclick="confirmProduct()">Подтвердить</button>
+
+            <button class="btn-confirm" id="confirmBtn" onclick="confirmProduct()">
+                Подтвердить
+            </button>
         </div>
 
-        <button class="btn-ai" id="aiBtn" onclick="document.getElementById('aiInput').click()" style="display: none;">🤖 Фото этикетки</button>
-        <input type="file" id="aiInput" accept="image/*" capture="environment" onchange="processAILabel(event)" style="display:none;">
+        <button
+            class="btn-ai"
+            id="aiBtn"
+            onclick="document.getElementById('aiInput').click()"
+            style="display: none;"
+        >
+            🤖 Фото этикетки
+        </button>
 
-        <button class="btn-check" id="nextScanBtn" onclick="resetUI(true)" style="display: none;">Сканировать другой товар</button>
+        <input
+            type="file"
+            id="aiInput"
+            accept="image/*"
+            capture="environment"
+            onchange="processAILabel(event)"
+            style="display: none;"
+        >
+
+        <button
+            class="btn-check"
+            id="nextScanBtn"
+            onclick="resetUI(true)"
+            style="display: none;"
+        >
+            Сканировать другой товар
+        </button>
     </div>
 
     <div class="cart-bar" id="cartBar">
@@ -95,196 +284,328 @@
         let codeReader = new ZXing.BrowserMultiFormatReader();
 
         function showLoading(text) {
-            document.getElementById('loader-container').style.display = 'block';
-            document.getElementById('loader-text').innerText = text;
-            document.getElementById('checkBtn').disabled = true;
-            document.getElementById('startCameraBtn').disabled = true;
-            document.getElementById('resultCard').style.display = 'none';
+            document.getElementById("loader-container").style.display = "block";
+            document.getElementById("loader-text").innerText = text;
+            document.getElementById("checkBtn").disabled = true;
+            document.getElementById("startCameraBtn").disabled = true;
+            document.getElementById("resultCard").style.display = "none";
         }
 
         function hideLoading() {
-            document.getElementById('loader-container').style.display = 'none';
-            document.getElementById('checkBtn').disabled = false;
-            document.getElementById('startCameraBtn').disabled = false;
+            document.getElementById("loader-container").style.display = "none";
+            document.getElementById("checkBtn").disabled = false;
+            document.getElementById("startCameraBtn").disabled = false;
         }
 
         function resetUI(clearBarcode = false) {
-            document.getElementById('resultCard').style.display = 'none';
-            document.getElementById('greenStateFields').style.display = 'none';
-            document.getElementById('aiBtn').style.display = 'none';
-            document.getElementById('nextScanBtn').style.display = 'none';
-            document.getElementById('manualInputBlock').style.display = 'block';
-            
-            if (clearBarcode) document.getElementById('barcodeInput').value = '';
-            document.getElementById('qtyInput').value = '';
-            document.getElementById('priceInput').value = '';
+            document.getElementById("resultCard").style.display = "none";
+            document.getElementById("greenStateFields").style.display = "none";
+            document.getElementById("aiBtn").style.display = "none";
+            document.getElementById("nextScanBtn").style.display = "none";
+            document.getElementById("manualInputBlock").style.display = "block";
+
+            if (clearBarcode) {
+                document.getElementById("barcodeInput").value = "";
+            }
+
+            document.getElementById("qtyInput").value = "";
+            document.getElementById("priceInput").value = "";
+            document.getElementById("aiInput").value = "";
             currentProduct = null;
         }
 
-        function startScanner() {
-            resetUI(true); 
-            document.getElementById('startCameraBtn').style.display = 'none';
-            document.getElementById('manualInputBlock').style.display = 'none';
-            document.getElementById('scanner-container').style.display = 'block';
+        async function sendToGas(payload) {
+            const response = await fetch(CONFIG.GAS_URL, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(payload)
+            });
 
-            codeReader.decodeFromVideoDevice(null, 'video', (result, err) => {
+            const responseText = await response.text();
+
+            let data;
+
+            try {
+                data = JSON.parse(responseText);
+            } catch (error) {
+                throw new Error("Сервер вернул некорректный ответ.");
+            }
+
+            if (!response.ok) {
+                throw new Error(data.message || "Ошибка ответа сервера.");
+            }
+
+            return data;
+        }
+
+        function startScanner() {
+            resetUI(true);
+
+            document.getElementById("startCameraBtn").style.display = "none";
+            document.getElementById("manualInputBlock").style.display = "none";
+            document.getElementById("scanner-container").style.display = "block";
+
+            codeReader.decodeFromVideoDevice(null, "video", (result) => {
                 if (result) {
                     stopScanner();
-                    document.getElementById('startCameraBtn').innerText = "📷 Сканировать штрихкод";
-                    document.getElementById('barcodeInput').value = result.text;
+
+                    document.getElementById("startCameraBtn").innerText =
+                        "📷 Сканировать штрихкод";
+
+                    document.getElementById("barcodeInput").value = result.text;
                     scanBarcode();
                 }
-            }).catch((err) => {
-                alert("Ошибка доступа к камере: " + err);
+            }).catch((error) => {
+                alert("Ошибка доступа к камере: " + error.message);
                 stopScanner();
             });
         }
 
         function stopScanner() {
             codeReader.reset();
-            document.getElementById('scanner-container').style.display = 'none';
-            document.getElementById('startCameraBtn').style.display = 'block';
-            document.getElementById('manualInputBlock').style.display = 'block';
+
+            document.getElementById("scanner-container").style.display = "none";
+            document.getElementById("startCameraBtn").style.display = "block";
+            document.getElementById("manualInputBlock").style.display = "block";
         }
 
         async function scanBarcode() {
-            const barcode = document.getElementById('barcodeInput').value;
-            if (!barcode) return alert("Введите штрих-код!");
-            
-            resetUI(false); 
+            const barcode = document.getElementById("barcodeInput").value.trim();
+
+            if (!barcode) {
+                alert("Введите штрих-код.");
+                return;
+            }
+
+            resetUI(false);
             lastScannedBarcode = barcode;
-            showLoading("Ищем продукт в базах (1-2 сек)...");
+
+            showLoading("Ищем продукт в базах...");
 
             try {
-                const response = await fetch(CONFIG.GAS_URL, {
-                    method: 'POST',
-                    body: JSON.stringify({ action: "scan", barcode: barcode })
+                const data = await sendToGas({
+                    action: "scan",
+                    barcode: barcode
                 });
-                const data = await response.json();
-                hideLoading();
+
                 handleBackendResponse(data);
+
             } catch (error) {
+                alert("Ошибка связи с сервером: " + error.message);
+
+            } finally {
                 hideLoading();
-                alert("Ошибка связи с сервером: " + error);
             }
+        }
+
+        function compressImageForGemini(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+
+                reader.onerror = () => {
+                    reject(new Error("Не удалось прочитать файл изображения."));
+                };
+
+                reader.onload = function(event) {
+                    const img = new Image();
+
+                    img.onerror = () => {
+                        reject(new Error("Не удалось открыть изображение."));
+                    };
+
+                    img.onload = function() {
+                        // Фото не увеличиваем. Большое — уменьшаем до 1400 px.
+                        const MAX_LONG_SIDE = 1400;
+                        const originalWidth = img.naturalWidth;
+                        const originalHeight = img.naturalHeight;
+                        const originalLongSide = Math.max(originalWidth, originalHeight);
+
+                        const scale = Math.min(1, MAX_LONG_SIDE / originalLongSide);
+                        const width = Math.round(originalWidth * scale);
+                        const height = Math.round(originalHeight * scale);
+
+                        const canvas = document.createElement("canvas");
+                        canvas.width = width;
+                        canvas.height = height;
+
+                        const ctx = canvas.getContext("2d");
+                        ctx.imageSmoothingEnabled = true;
+                        ctx.imageSmoothingQuality = "high";
+                        ctx.drawImage(img, 0, 0, width, height);
+
+                        // JPEG 0.80: хороший баланс веса файла и читаемости этикетки.
+                        canvas.toBlob(function(blob) {
+                            if (!blob) {
+                                reject(new Error("Не удалось сжать изображение."));
+                                return;
+                            }
+
+                            const compressedReader = new FileReader();
+
+                            compressedReader.onerror = () => {
+                                reject(new Error("Не удалось подготовить изображение."));
+                            };
+
+                            compressedReader.onload = function(compressedEvent) {
+                                resolve(compressedEvent.target.result);
+                            };
+
+                            compressedReader.readAsDataURL(blob);
+
+                        }, "image/jpeg", 0.80);
+                    };
+
+                    img.src = event.target.result;
+                };
+
+                reader.readAsDataURL(file);
+            });
         }
 
         async function processAILabel(event) {
-            if (event.target.files.length == 0) return;
-            const file = event.target.files; // ИСПРАВЛЕНО ЗДЕСЬ!
+            const file = event.target.files && event.target.files[0];
 
-            showLoading("ИИ читает этикетку (Сжатие фото... ⚡️)");
-            document.getElementById('resultCard').style.display = 'none';
-            document.getElementById('manualInputBlock').style.display = 'none';
-
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const img = new Image();
-                img.onload = async function() {
-                    const canvas = document.createElement('canvas');
-                    const MAX_WIDTH = 800;
-                    const scaleSize = MAX_WIDTH / img.width;
-                    canvas.width = MAX_WIDTH;
-                    canvas.height = img.height * scaleSize;
-
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-                    const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
-
-                    document.getElementById('loader-text').innerText = "ИИ читает этикетку (3-5 сек)...";
-
-                    try {
-                        const response = await fetch(CONFIG.GAS_URL, {
-                            method: 'POST',
-                            body: JSON.stringify({
-                                action: "processLabel",
-                                barcode: lastScannedBarcode,
-                                image: compressedBase64
-                            })
-                        });
-                        const data = await response.json();
-                        hideLoading();
-                        document.getElementById('manualInputBlock').style.display = 'block';
-                        handleBackendResponse(data);
-                    } catch (error) {
-                        hideLoading();
-                        document.getElementById('manualInputBlock').style.display = 'block';
-                        alert("Ошибка связи: " + error);
-                    }
-                }
-                img.src = e.target.result;
+            if (!file) {
+                return;
             }
-            reader.readAsDataURL(file);
-            event.target.value = ""; 
+
+            // Чтобы можно было выбрать то же фото повторно.
+            event.target.value = "";
+
+            showLoading("Подготавливаем фото этикетки...");
+            document.getElementById("resultCard").style.display = "none";
+            document.getElementById("manualInputBlock").style.display = "none";
+
+            try {
+                const compressedBase64 = await compressImageForGemini(file);
+
+                document.getElementById("loader-text").innerText =
+                    "ИИ читает этикетку...";
+
+                const data = await sendToGas({
+                    action: "processLabel",
+                    barcode: lastScannedBarcode,
+                    image: compressedBase64
+                });
+
+                handleBackendResponse(data);
+
+            } catch (error) {
+                alert("Ошибка обработки фото: " + error.message);
+
+            } finally {
+                hideLoading();
+                document.getElementById("manualInputBlock").style.display = "block";
+            }
         }
 
         function handleBackendResponse(data) {
-            const resultBox = document.getElementById('resultBox');
-            resultBox.style.display = 'block';
-            document.getElementById('resultCard').style.display = 'block';
+            const resultBox = document.getElementById("resultBox");
 
-            if (data.verdict === 'green') {
-                resultBox.className = 'green-bg';
-                let sourceText = (data.product && data.product.isNew) ? "🌍 Одобрено (Мир)" : "✅ Одобрено (Локально)";
-                if (data.message.includes("Распознано ИИ")) sourceText = "🤖 Одобрено (ИИ)";
-                resultBox.innerHTML = `${sourceText}: <br> ${data.product.name}`;
-                
-                currentProduct = data.product;
-                document.getElementById('greenStateFields').style.display = 'block';
-                document.getElementById('nextScanBtn').style.display = 'block';
-            } 
-            else if (data.verdict === 'yellow') {
-                resultBox.className = 'yellow-bg';
-                resultBox.innerHTML = `⚠️ Продукт не найден.`;
-                document.getElementById('aiBtn').style.display = 'block';
-                document.getElementById('nextScanBtn').style.display = 'block';
-            } 
-            else if (data.verdict === 'red') {
-                resultBox.className = 'red-bg';
-                resultBox.innerHTML = data.message;
-                document.getElementById('nextScanBtn').style.display = 'block';
+            resultBox.style.display = "block";
+            document.getElementById("resultCard").style.display = "block";
+
+            if (!data || typeof data !== "object") {
+                resultBox.className = "red-bg";
+                resultBox.textContent = "Сервер вернул пустой или неверный ответ.";
+                document.getElementById("nextScanBtn").style.display = "block";
+                return;
             }
+
+            if (data.verdict === "green" && data.product) {
+                resultBox.className = "green-bg";
+
+                let sourceText = data.product.isNew
+                    ? "🌍 Одобрено (Мир)"
+                    : "✅ Одобрено (Локально)";
+
+                if (String(data.message || "").includes("Распознано ИИ")) {
+                    sourceText = "🤖 Одобрено (ИИ)";
+                }
+
+                resultBox.textContent =
+                    sourceText + ":\n" + (data.product.name || "Без названия");
+
+                currentProduct = data.product;
+                document.getElementById("greenStateFields").style.display = "block";
+                document.getElementById("nextScanBtn").style.display = "block";
+                return;
+            }
+
+            if (data.verdict === "yellow") {
+                resultBox.className = "yellow-bg";
+                resultBox.textContent = "⚠️ Продукт не найден. Можно сфотографировать этикетку.";
+
+                document.getElementById("aiBtn").style.display = "block";
+                document.getElementById("nextScanBtn").style.display = "block";
+                return;
+            }
+
+            if (data.verdict === "red") {
+                resultBox.className = "red-bg";
+                resultBox.textContent = data.message || "🛑 Товар запрещён.";
+
+                document.getElementById("nextScanBtn").style.display = "block";
+                return;
+            }
+
+            resultBox.className = "red-bg";
+            resultBox.textContent = data.message || "Не удалось обработать запрос.";
+            document.getElementById("nextScanBtn").style.display = "block";
         }
 
         async function confirmProduct() {
-            const qty = document.getElementById('qtyInput').value;
-            const price = document.getElementById('priceInput').value;
+            const qty = document.getElementById("qtyInput").value.trim();
+            const price = document.getElementById("priceInput").value.trim();
 
-            if (!qty) return alert("Пожалуйста, введите количество/вес!");
+            if (!currentProduct) {
+                alert("Сначала выбери или отсканируй продукт.");
+                return;
+            }
 
-            document.getElementById('confirmBtn').innerText = "Добавление...";
-            document.getElementById('confirmBtn').disabled = true;
+            if (!qty) {
+                alert("Введите количество или вес.");
+                return;
+            }
+
+            if (!price) {
+                alert("Введите цену.");
+                return;
+            }
+
+            const confirmButton = document.getElementById("confirmBtn");
+            confirmButton.innerText = "Добавление...";
+            confirmButton.disabled = true;
 
             try {
-                const response = await fetch(CONFIG.GAS_URL, {
-                    method: 'POST',
-                    body: JSON.stringify({ 
-                        action: "addToCart", 
-                        product: currentProduct,
-                        qty: qty,
-                        price: price || 0
-                    })
+                const data = await sendToGas({
+                    action: "addToCart",
+                    product: currentProduct,
+                    qty: qty,
+                    price: price
                 });
-                const data = await response.json();
 
                 if (data.status === "success") {
                     cartItemsCount++;
-                    document.getElementById('cartCount').innerText = cartItemsCount;
+                    document.getElementById("cartCount").innerText = cartItemsCount;
                     resetUI(true);
                 } else {
-                    alert("Ошибка: " + data.message);
+                    alert("Ошибка: " + (data.message || "Товар не добавлен."));
                 }
+
             } catch (error) {
-                alert("Ошибка связи: " + error);
+                alert("Ошибка связи: " + error.message);
+
             } finally {
-                document.getElementById('confirmBtn').innerText = "Подтвердить";
-                document.getElementById('confirmBtn').disabled = false;
+                confirmButton.innerText = "Подтвердить";
+                confirmButton.disabled = false;
             }
         }
 
         function formCart() {
-            alert("Ваша корзина формируется! (Функционал загрузки чека будет добавлен на следующем этапе)");
+            alert("Ваша корзина формируется! Функционал загрузки чека будет добавлен на следующем этапе.");
         }
     </script>
 </body>
