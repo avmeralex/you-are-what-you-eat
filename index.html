@@ -195,7 +195,6 @@
             }
             document.getElementById("resultCard").style.display = "none";
             document.getElementById("nutriGrid").style.display = "none";
-            document.getElementById("aiFallbackBtn").style.display = "none";
             document.getElementById("aiInput").value = "";
         }
 
@@ -310,7 +309,6 @@ const resp = await fetch(targetUrl, {
             const card = document.getElementById("resultCard");
             const box = document.getElementById("resultBox");
             const grid = document.getElementById("nutriGrid");
-            const fallbackBtn = document.getElementById("aiFallbackBtn");
 
             card.style.display = "block";
             box.className = verdict === "red" ? "red-bg" : (verdict === "green" ? "green-bg" : "yellow-bg");
