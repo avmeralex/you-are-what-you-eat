@@ -2,8 +2,8 @@
 /****************************************************************************************
 *  ПРОЕКТ: ГЛОБАЛЬНАЯ АРХИТЕКТУРА НОВОЙ БАЗЫ (Модель 2.0)
 *  ФАЙЛ: index.html (Фронтенд: Таможня у полки и AI-Сканер этикеток)
-*  ВЕРСИЯ: 6.0
-*  ДАТА И ВРЕМЯ СОЗДАНИЯ: 13.12.2026 15:10 (Europe/Berlin, CET)
+*  ВЕРСИЯ: 6.1
+*  ДАТА И ВРЕМЯ СОЗДАНИЯ: 13.12.2026 19:50 (Europe/Berlin, CET)
 ****************************************************************************************/
 -->
 <!DOCTYPE html>
@@ -13,7 +13,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Таможня Avenox24</title>
     <script src="config.js"></script>
-    <script type="text/javascript" src="https://unpkg.com/@zxing/library@latest"></script>
+    <script type="text/javascript" src="https://unpkg.com"></script>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -228,8 +228,7 @@
 
         async function callBackend(payload) {
             const targetUrl = CONFIG.GAS_URL;
-const resp = await fetch(targetUrl, {
-
+            const resp = await fetch(targetUrl, {
                 method: "POST",
                 headers: { "Content-Type": "text/plain;charset=utf-8" },
                 body: JSON.stringify(payload)
@@ -313,8 +312,6 @@ const resp = await fetch(targetUrl, {
             card.style.display = "block";
             box.className = verdict === "red" ? "red-bg" : (verdict === "green" ? "green-bg" : "yellow-bg");
             box.innerText = message || "";
-
-            fallbackBtn.style.display = (verdict === "yellow") ? "block" : "none";
 
             if (product && typeof product === "object") {
                 grid.style.display = "grid";
