@@ -294,7 +294,7 @@ const resp = await fetch(targetUrl, {
             try {
                 const base64 = await compressImage(file, 1200);
                 const res = await callBackend({
-                    action: "ai_label",
+                    action: "processLabel",
                     image: base64,
                     barcode: lastScannedBarcode || document.getElementById("barcodeInput").value.trim()
                 });
